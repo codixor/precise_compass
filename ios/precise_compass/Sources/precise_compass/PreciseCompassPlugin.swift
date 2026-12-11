@@ -76,12 +76,19 @@ public class PreciseCompassPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
       motionManager.deviceMotionUpdateInterval = 1.0 / 30.0
       motionManager.startDeviceMotionUpdates()
     }
+    locationManager.desiredAccuracy = kCLLocationAccuracyKilometer
+    locationManager.distanceFilter = 1000
+    if CLLocationManager.authorizationStatus() == .authorizedWhenInUse
+      || CLLocationManager.authorizationStatus() == .authorizedAlways {
+      locationManager.startUpdatingLocation()
+    }
     locationManager.startUpdatingHeading()
     return nil
   }
 
   public func onCancel(withArguments arguments: Any?) -> FlutterError? {
     locationManager.stopUpdatingHeading()
+    locationManager.stopUpdatingLocation()
     motionManager.stopDeviceMotionUpdates()
     eventSink = nil
     return nil
@@ -99,7 +106,7 @@ public class PreciseCompassPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
       "source": 3,  // platformHeading
       "magneticHeading": normalize(newHeading.magneticHeading + offset),
       "accuracyDegrees": newHeading.headingAccuracy,  // < 0 => Dart treats unknown
-      "timestamp": Int(Date().timeIntervalSince1970 * 1000),
+      "timestamp": Int(newHeading.timestamp.timeIntervalSince1970 * 1000),
     ]
     if newHeading.trueHeading >= 0 {
       payload["trueHeading"] = normalize(newHeading.trueHeading + offset)
@@ -127,7 +134,9 @@ public class PreciseCompassPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
   private func headingFilter(for rate: String) -> CLLocationDegrees {
     switch rate {
     case "fastest": return kCLHeadingFilterNone
-    case "ui": return 1
+    // Salat expires old samples. Keep sampling while the phone is stationary;
+    // the host throttles visual updates independently from sensor liveness.
+    case "ui": return kCLHeadingFilterNone
     case "normal": return 2
     case "batterySaving": return 5
     default: return 1

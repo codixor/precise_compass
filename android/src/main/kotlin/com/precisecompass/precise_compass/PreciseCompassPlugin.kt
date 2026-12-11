@@ -202,6 +202,10 @@ class PreciseCompassPlugin :
             var best: Location? = null
             for (provider in providers) {
                 val location = lm.getLastKnownLocation(provider) ?: continue
+                // Salat primes LocationManager before subscribing. Never turn a
+                // pre-travel or future cached fix into a true-north claim.
+                val age = System.currentTimeMillis() - location.time
+                if (age < -1000L || age > 300000L) continue
                 if (best == null || location.time > best.time) best = location
             }
             best?.let {
